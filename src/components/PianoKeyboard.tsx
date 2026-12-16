@@ -41,14 +41,18 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({ currentTime, isPla
   const [midiNotes, setMidiNotes] = useState<Set<number>>(new Set());
   const [midiStatus, setMidiStatus] = useState<'idle' | 'connected' | 'unsupported' | 'denied'>('idle');
   const [midiDevice, setMidiDevice] = useState<string>('');
+  const hasWebMidi = typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
 
   const { lh, rh } = useMemo(
-    () => (isPlaying || currentTime > 0.01 ? getActiveNotesAtTime(currentTime) : { lh: new Set<number>(), rh: new Set<number>() }),
+    () =>
+      isPlaying || currentTime > 0.01
+        ? getActiveNotesAtTime(currentTime)
+        : { lh: new Set<number>(), rh: new Set<number>() },
     [currentTime, isPlaying]
   );
 
   const connectMidi = async () => {
-    if (!('requestMIDIAccess' in navigator)) {
+    if (!hasWebMidi) {
       setMidiStatus('unsupported');
       return;
     }
@@ -72,7 +76,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({ currentTime, isPla
             });
           };
         });
-        setMidiDevice(names[0] || 'MIDI Ready (no device yet)');
+        setMidiDevice(names[0] || 'MIDI Ready');
         setMidiStatus('connected');
       };
       bindInputs();
@@ -91,50 +95,58 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({ currentTime, isPla
   const totalWhites = whites.length;
 
   return (
-    <div className="border-t border-[#262320] bg-[#161412]/95 px-4 py-2.5 backdrop-blur-md">
+    <div className="shrink-0 border-t border-[#262320] bg-[#161412]/96 px-2.5 py-2 backdrop-blur-md sm:px-4 sm:py-2.5">
       <div className="mx-auto max-w-[940px]">
         {/* Header / Legend / Web MIDI Connect */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-3.5 text-[#a39a8e]">
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] sm:mb-2 sm:text-[11px]">
+          <div className="flex items-center gap-2.5 text-[#a39a8e] sm:gap-3.5">
             <span className="inline-flex items-center gap-1.5 font-medium text-[#e7e1d7]">
               <Piano className="h-3.5 w-3.5 text-[#E5A93C]" />
-              Live Key Guide <span className="text-[#6d655b]">(E3–C6)</span>
+              <span className="hidden sm:inline">Live Key Guide</span>
+              <span className="sm:hidden">Keys</span>
+              <span className="text-[#6d655b]">(E3–C6)</span>
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#4AA3A2]" /> Left Hand
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-sm bg-[#4AA3A2] sm:h-2.5 sm:w-2.5" />
+              <span className="sm:hidden">LH</span>
+              <span className="hidden sm:inline">Left Hand</span>
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#E5A93C]" /> Right Hand
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-sm bg-[#E5A93C] sm:h-2.5 sm:w-2.5" />
+              <span className="sm:hidden">RH</span>
+              <span className="hidden sm:inline">Right Hand</span>
             </span>
             {midiStatus === 'connected' && (
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> Your MIDI
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <span className="h-2 w-2 rounded-sm bg-emerald-400 sm:h-2.5 sm:w-2.5" /> MIDI
               </span>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => void connectMidi()}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-              midiStatus === 'connected'
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                : 'border-[#2f2b27] bg-[#1e1b18] text-[#b4ab9f] hover:border-[#47413b] hover:text-[#f3efe8]'
-            }`}
-          >
-            <Cable className="h-3 w-3" />
-            {midiStatus === 'connected'
-              ? midiDevice
-              : midiStatus === 'unsupported'
-                ? 'Web MIDI unavailable'
-                : midiStatus === 'denied'
-                  ? 'MIDI permission denied'
-                  : 'Connect MIDI Piano'}
-          </button>
+          {hasWebMidi && (
+            <button
+              type="button"
+              onClick={() => void connectMidi()}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors sm:px-2.5 sm:py-1 sm:text-[11px] ${
+                midiStatus === 'connected'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-[#2f2b27] bg-[#1e1b18] text-[#b4ab9f] hover:border-[#47413b] hover:text-[#f3efe8]'
+              }`}
+            >
+              <Cable className="h-3 w-3 shrink-0" />
+              <span className="max-w-[110px] truncate sm:max-w-none">
+                {midiStatus === 'connected'
+                  ? midiDevice
+                  : midiStatus === 'denied'
+                    ? 'MIDI Denied'
+                    : 'MIDI Piano'}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Keyboard Render */}
-        <div className="relative h-[74px] w-full overflow-hidden rounded-lg border border-[#2a2623] bg-[#0f0e0d] sm:h-[84px]">
+        <div className="relative h-[58px] w-full overflow-hidden rounded-lg border border-[#2a2623] bg-[#0f0e0d] sm:h-[82px] [@media(max-height:520px)]:h-[48px]">
           {/* White Keys */}
           <div className="flex h-full w-full">
             {whites.map((k) => {
@@ -163,10 +175,10 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({ currentTime, isPla
                 <div
                   key={k.midi}
                   style={{ width: `${100 / totalWhites}%` }}
-                  className={`relative flex h-full flex-col items-center justify-end border-r border-[#c8c1b5] pb-1.5 transition-colors duration-75 last:border-r-0 ${bg}`}
+                  className={`relative flex h-full flex-col items-center justify-end border-r border-[#c8c1b5] pb-1 transition-colors duration-75 last:border-r-0 sm:pb-1.5 ${bg}`}
                 >
                   {(isRh || isLh || isMidi || isC) && (
-                    <span className={`font-mono text-[9px] leading-none sm:text-[10px] ${text}`}>
+                    <span className={`font-mono text-[7px] leading-none sm:text-[10px] ${text}`}>
                       {k.name}
                     </span>
                   )}
@@ -185,7 +197,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({ currentTime, isPla
               <div
                 key={k.midi}
                 style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                className={`pointer-events-none absolute top-0 h-[58%] rounded-b-[4px] border border-t-0 border-[#090808] shadow-md transition-colors duration-75 ${
+                className={`pointer-events-none absolute top-0 h-[58%] rounded-b-[3px] border border-t-0 border-[#090808] shadow-md transition-colors duration-75 sm:rounded-b-[4px] ${
                   isMidi ? 'bg-emerald-400' : 'bg-gradient-to-b from-[#2b2724] to-[#141211]'
                 }`}
               />

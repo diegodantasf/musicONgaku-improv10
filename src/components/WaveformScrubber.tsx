@@ -52,9 +52,9 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
   const nBins = waveform.backing.length;
 
   return (
-    <div className="w-full select-none">
-      {/* Section Markers Row */}
-      <div className="relative mb-1 h-4 w-full text-[10px] font-medium tracking-wide text-[#8c8377]">
+    <div className="min-w-0 flex-1 select-none">
+      {/* Section Markers Row (hidden in very short mobile landscape to maximize sheet height) */}
+      <div className="relative mb-1 h-3.5 w-full text-[9px] font-medium tracking-wide text-[#8c8377] sm:h-4 sm:text-[10px] [@media(max-height:520px)]:hidden">
         {SECTIONS.map((sec) => {
           const leftPct = (bars[sec.startBar - 1].start / duration) * 100;
           const isStrings = sec.id === 'outro';
@@ -64,24 +64,31 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
               type="button"
               onClick={() => onSeek(bars[sec.startBar - 1].start)}
               style={{ left: `${leftPct}%` }}
-              className={`absolute top-0 -translate-x-0.5 cursor-pointer transition-colors hover:text-[#f3efe8] ${
+              className={`absolute top-0 -translate-x-0.5 cursor-pointer whitespace-nowrap transition-colors hover:text-[#f3efe8] ${
                 isStrings ? 'text-[#5cc0bf]' : ''
               }`}
             >
-              {sec.label}
+              {isStrings ? (
+                <>
+                  <span className="sm:hidden">Strings</span>
+                  <span className="hidden sm:inline">{sec.label}</span>
+                </>
+              ) : (
+                sec.label
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* Dual-Layer Waveform Canvas */}
+      {/* Dual-Layer Waveform Canvas (touch-none for smooth finger scrubbing on mobile) */}
       <div
         ref={containerRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="group relative h-11 w-full cursor-pointer overflow-hidden rounded-lg border border-[#2a2623] bg-[#161412]"
+        className="group relative h-8 w-full cursor-pointer touch-none overflow-hidden rounded-lg border border-[#2a2623] bg-[#161412] sm:h-11 [@media(max-height:520px)]:h-7"
       >
         {/* Loop region tint */}
         {loopEnabled && (
@@ -122,7 +129,6 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
 
             return (
               <g key={i}>
-                {/* Piano Silhouette (subtle ghost when stripped, brighter when Piano Guide turned up) */}
                 <rect
                   x={i + 0.15}
                   y={20 - pHeight / 2}
@@ -140,7 +146,6 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = ({
                         : 0.12
                   }
                 />
-                {/* Stripped Backing Track (Opening Bells + Orchestral Strings) */}
                 {bHeight > 0 && (
                   <rect
                     x={i + 0.1}

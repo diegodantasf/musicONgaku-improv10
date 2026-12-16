@@ -11,10 +11,13 @@ import {
   Play,
   Repeat,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Timer,
   Volume2,
   VolumeX,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { PlayAlongEngine } from './audio/playAlongEngine';
 import { PianoKeyboard } from './components/PianoKeyboard';
@@ -24,6 +27,7 @@ import { getBarAndBeatAtTime, LOOP_PRESETS, scoreData, SECTIONS } from './data/n
 import type { LoopRange, MetronomeMode } from './data/types';
 
 const SPEEDS = [0.6, 0.75, 0.85, 1.0];
+const ZOOM_LEVELS = [1, 1.35, 1.65];
 
 function formatTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -49,11 +53,15 @@ export default function App() {
   const [countInEnabled, setCountInEnabled] = useState(true);
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [loopRange, setLoopRange] = useState<LoopRange>({ startBar: 9, endBar: 16 });
+  const [selectingLoop, setSelectingLoop] = useState(false);
   const [showLoopMenu, setShowLoopMenu] = useState(false);
+  const [showMobileControls, setShowMobileControls] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [sheetZoomIdx, setSheetZoomIdx] = useState(0);
 
   const lastPianoNonZeroRef = useRef(0.45);
+  const sheetZoom = ZOOM_LEVELS[sheetZoomIdx];
 
   useEffect(() => {
     const engine = new PlayAlongEngine({
@@ -141,7 +149,7 @@ export default function App() {
     engineRef.current?.seek(scoreData.bars[range.startBar - 1].start);
   }, []);
 
-  // Global keyboard shortcuts for hands-free piano practice
+  // Global keyboard shortcuts for desktop practice
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -201,37 +209,45 @@ export default function App() {
   const { bar: activeBar, beat: activeBeat } = getBarAndBeatAtTime(currentTime);
   const activeBarInfo = scoreData.bars[activeBar - 1];
   const barsUntilStrings = activeBar < 25 ? 25 - activeBar : 0;
+  const hasActiveDrawerSetting = loopEnabled || playbackRate !== 1.0 || backingVolume < 0.99;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#121110] text-[#F3EFE8]">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#121110] text-[#F3EFE8]">
       {/* Sticky Top Studio Header */}
-      <header className="z-30 shrink-0 border-b border-[#25221f] bg-[#171513]/95 px-3 py-2.5 backdrop-blur-md sm:px-5">
-        <div className="mx-auto flex max-w-[1260px] flex-wrap items-center justify-between gap-2.5">
+      <header className="safe-pt z-30 shrink-0 border-b border-[#25221f] bg-[#171513]/96 backdrop-blur-md">
+        {/* Primary Header Row */}
+        <div className="mx-auto flex max-w-[1260px] items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5 [@media(max-height:520px)]:py-1.5">
           {/* Left: Piece Title & Metadata */}
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#3a3123] bg-gradient-to-br from-[#2b2318] to-[#1a1612] text-[#E5A93C]">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#3a3123] bg-gradient-to-br from-[#2b2318] to-[#1a1612] text-[#E5A93C] sm:flex">
               <Piano className="h-4 w-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1
-                className="text-lg font-bold leading-none tracking-tight text-[#f7f3ec] sm:text-xl"
+                className="truncate text-[17px] font-bold leading-none tracking-tight text-[#f7f3ec] sm:text-xl"
                 style={{ fontFamily: 'var(--font-serif)', fontVariantNumeric: 'lining-nums' }}
               >
                 musicONgaku_improv10
               </h1>
-              <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-[#8d8478]">
+              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#8d8478] sm:gap-2">
                 <span>3/4</span>
                 <span>·</span>
                 <span>{Math.round(scoreData.bpm * playbackRate)} BPM</span>
-                <span>·</span>
-                <span className={pianoVolume < 0.02 ? 'text-[#5cc0bf]' : 'text-[#E5A93C]'}>
-                  {pianoVolume < 0.02 ? 'Piano Stripped' : `Guide ${Math.round(pianoVolume * 100)}%`}
+                <span className="hidden xs:inline sm:inline">·</span>
+                <span
+                  className={`hidden sm:inline ${
+                    pianoVolume < 0.02 ? 'text-[#5cc0bf]' : 'text-[#E5A93C]'
+                  }`}
+                >
+                  {pianoVolume < 0.02
+                    ? 'Piano Stripped'
+                    : `Guide ${Math.round(pianoVolume * 100)}%`}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Center: Clickable Section Pills */}
+          {/* Center: Clickable Section Pills (Desktop lg+) */}
           <nav className="hidden items-center gap-1 rounded-lg border border-[#272420] bg-[#12100f] p-1 lg:flex">
             {SECTIONS.map((sec) => {
               const isCurrent = activeBar >= sec.startBar && activeBar <= sec.endBar;
@@ -257,29 +273,29 @@ export default function App() {
           </nav>
 
           {/* Right: Live Measure/Beat Monitor + Tools */}
-          <div className="flex items-center gap-2">
-            {/* Strings Cue Pill */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Strings Cue Pill (md+) */}
             {barsUntilStrings > 0 && barsUntilStrings <= 4 && (
-              <div className="hidden items-center gap-1.5 rounded-full border border-[#4AA3A2]/45 bg-[#4AA3A2]/15 px-2.5 py-1 text-[11px] font-medium text-[#81d8d7] sm:inline-flex">
+              <div className="hidden items-center gap-1.5 rounded-full border border-[#4AA3A2]/45 bg-[#4AA3A2]/15 px-2.5 py-1 text-[11px] font-medium text-[#81d8d7] md:inline-flex">
                 <Sparkles className="h-3 w-3 animate-pulse" />
                 Strings in {barsUntilStrings} {barsUntilStrings === 1 ? 'bar' : 'bars'}
               </div>
             )}
             {activeBar >= 25 && (
-              <div className="hidden items-center gap-1.5 rounded-full border border-[#4AA3A2]/45 bg-[#4AA3A2]/15 px-2.5 py-1 text-[11px] font-medium text-[#81d8d7] sm:inline-flex">
+              <div className="hidden items-center gap-1.5 rounded-full border border-[#4AA3A2]/45 bg-[#4AA3A2]/15 px-2.5 py-1 text-[11px] font-medium text-[#81d8d7] md:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#5cc0bf]" />
                 Strings Active
               </div>
             )}
 
             {/* Live Measure + Chord + 3/4 Beat Dots */}
-            <div className="flex items-center gap-2.5 rounded-lg border border-[#2a2622] bg-[#12100f] px-2.5 py-1.5">
-              <div className="font-mono text-xs">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[#2a2622] bg-[#12100f] px-2 py-1 sm:gap-2.5 sm:px-2.5 sm:py-1.5">
+              <div className="font-mono text-[11px] sm:text-xs">
                 <span className="text-[#8e8579]">m.</span>
                 <span className="font-semibold text-[#f3efe8]">
                   {activeBar.toString().padStart(2, '0')}
                 </span>
-                <span className="mx-1.5 text-[#3c3630]">|</span>
+                <span className="mx-1 text-[#3c3630] sm:mx-1.5">|</span>
                 <span className="font-semibold text-[#E5A93C]">{activeBarInfo.chord}</span>
               </div>
               <div className="flex items-center gap-1" title="3/4 Beat Pulse">
@@ -288,7 +304,7 @@ export default function App() {
                   return (
                     <span
                       key={b}
-                      className={`h-2 w-2 rounded-full transition-all duration-75 ${
+                      className={`h-1.5 w-1.5 rounded-full transition-all duration-75 sm:h-2 sm:w-2 ${
                         lit
                           ? b === 1
                             ? 'scale-115 bg-[#E5A93C] shadow-[0_0_8px_rgba(229,169,60,0.85)]'
@@ -301,12 +317,27 @@ export default function App() {
               </div>
             </div>
 
+            {/* Mobile Portrait Score Zoom Toggle (< md) */}
+            <button
+              type="button"
+              onClick={() => setSheetZoomIdx((i) => (i + 1) % ZOOM_LEVELS.length)}
+              title="Zoom Sheet Music"
+              className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors md:hidden ${
+                sheetZoom > 1
+                  ? 'border-[#E5A93C]/50 bg-[#E5A93C]/15 text-[#f5ca77]'
+                  : 'border-[#2b2723] bg-[#1c1a17] text-[#a9a094]'
+              }`}
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+              {sheetZoom > 1 && <span className="font-mono text-[10px]">{Math.round(sheetZoom * 100)}%</span>}
+            </button>
+
             {/* Toggle Visual Keyboard */}
             <button
               type="button"
               onClick={() => setShowKeyboard((v) => !v)}
               title="Toggle Live Piano Keyboard & MIDI (K)"
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors sm:px-2.5 ${
                 showKeyboard
                   ? 'border-[#E5A93C]/50 bg-[#E5A93C]/15 text-[#f5ca77]'
                   : 'border-[#2b2723] bg-[#1c1a17] text-[#a9a094] hover:border-[#413b35] hover:text-[#f3efe8]'
@@ -316,12 +347,12 @@ export default function App() {
               <span className="hidden sm:inline">Keys</span>
             </button>
 
-            {/* Toggle Auto-Scroll */}
+            {/* Toggle Auto-Scroll (visible sm+) */}
             <button
               type="button"
               onClick={() => setAutoScroll((v) => !v)}
               title={autoScroll ? 'Auto-scroll ON' : 'Auto-scroll OFF'}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
+              className={`hidden h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-medium transition-colors sm:inline-flex ${
                 autoScroll
                   ? 'border-[#4AA3A2]/45 bg-[#4AA3A2]/15 text-[#7fd5d4]'
                   : 'border-[#2b2723] bg-[#1c1a17] text-[#8d8478] hover:text-[#f3efe8]'
@@ -334,26 +365,70 @@ export default function App() {
             <a
               href="./score/musicONgaku_improv10.pdf"
               download="musicONgaku_improv10.pdf"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#342e27] bg-[#211d19] px-2.5 py-1.5 text-xs font-medium text-[#ede7dd] transition-colors hover:border-[#E5A93C]/50 hover:bg-[#2a241e]"
+              title="Download High-Res Sheet PDF"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#342e27] bg-[#211d19] px-2 text-xs font-medium text-[#ede7dd] transition-colors hover:border-[#E5A93C]/50 hover:bg-[#2a241e] sm:px-2.5"
             >
               <Download className="h-3.5 w-3.5 text-[#E5A93C]" />
               <span className="hidden md:inline">Sheet PDF</span>
             </a>
           </div>
         </div>
+
+        {/* Mobile / Tablet Quick Section Strip (< lg, hidden in short phone landscape) */}
+        <div className="no-scrollbar flex items-center justify-between gap-2 overflow-x-auto border-t border-[#211e1b] bg-[#141210]/90 px-3 py-1.5 lg:hidden [@media(max-height:520px)]:hidden">
+          <div className="flex items-center gap-1">
+            {SECTIONS.map((sec) => {
+              const isCurrent = activeBar >= sec.startBar && activeBar <= sec.endBar;
+              const isStrings = sec.id === 'outro';
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => handleSeekToBar(sec.startBar)}
+                  className={`shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-all ${
+                    isCurrent
+                      ? isStrings
+                        ? 'bg-[#4AA3A2]/22 text-[#85dad9] shadow-[inset_0_0_0_1px_rgba(74,163,162,0.45)]'
+                        : 'bg-[#E5A93C]/22 text-[#f5ca77] shadow-[inset_0_0_0_1px_rgba(229,169,60,0.45)]'
+                      : 'text-[#8e8579] active:bg-white/5'
+                  }`}
+                >
+                  {isStrings ? 'Strings' : sec.label}
+                  <span className="ml-1 font-mono text-[9px] opacity-65">m.{sec.startBar}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mobile compact status badge */}
+          {barsUntilStrings > 0 && barsUntilStrings <= 4 ? (
+            <span className="shrink-0 rounded-full border border-[#4AA3A2]/45 bg-[#4AA3A2]/15 px-2 py-0.5 font-mono text-[10px] text-[#81d8d7]">
+              Strings −{barsUntilStrings}
+            </span>
+          ) : activeBar >= 25 ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#4AA3A2]/40 bg-[#4AA3A2]/12 px-2 py-0.5 text-[10px] font-medium text-[#81d8d7]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#5cc0bf]" /> Strings
+            </span>
+          ) : null}
+        </div>
       </header>
 
       {/* Main Scrollable Sheet Music Stage */}
       <main
         ref={scrollContainerRef}
-        className="relative flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_#1d1a17_0%,_#121110_62%)]"
+        className={`relative flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_#1d1a17_0%,_#121110_62%)] ${
+          sheetZoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'
+        }`}
       >
         <SheetMusicView
           currentTime={currentTime}
           countInBeat={countInBeat}
           autoScroll={autoScroll}
+          sheetZoom={sheetZoom}
           loopEnabled={loopEnabled}
           loopRange={loopRange}
+          selectingLoop={selectingLoop}
+          onCancelSelectLoop={() => setSelectingLoop(false)}
           onSeekToBar={handleSeekToBar}
           onSetLoopRange={handleSetLoopRange}
           scrollContainerRef={scrollContainerRef}
@@ -363,12 +438,209 @@ export default function App() {
       {/* Collapsible Live Visual Piano Keyboard & Web MIDI */}
       {showKeyboard && <PianoKeyboard currentTime={currentTime} isPlaying={isPlaying} />}
 
+      {/* Mobile / Tablet Studio Controls & Mixer Sheet Drawer (< lg) */}
+      {showMobileControls && (
+        <div className="z-40 max-h-[72dvh] shrink-0 overflow-y-auto border-t border-[#322d28] bg-[#1a1715]/98 px-3.5 py-3 shadow-[0_-16px_40px_rgba(0,0,0,0.65)] backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-[680px] flex-col gap-3">
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#a9a094]">
+                Mixer &amp; Practice Controls
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAutoScroll((v) => !v)}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${
+                    autoScroll
+                      ? 'border-[#4AA3A2]/45 bg-[#4AA3A2]/15 text-[#7fd5d4]'
+                      : 'border-[#2d2925] bg-[#141210] text-[#8d8478]'
+                  }`}
+                >
+                  <LocateFixed className="h-3 w-3" /> Auto-Scroll
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileControls(false)}
+                  aria-label="Close Controls"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#2f2b27] bg-[#141210] text-[#a9a094]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Dual-Stem Faders */}
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#282420] bg-[#131110] p-3 sm:grid-cols-2">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#b9dcdc]">
+                    <Volume2 className="h-3.5 w-3.5 text-[#5cc0bf]" /> Bells &amp; Strings
+                  </span>
+                  <span className="font-mono text-[11px] text-[#7c8c8c]">
+                    {Math.round(backingVolume * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={backingVolume}
+                  onChange={(e) => setBackingVolume(parseFloat(e.target.value))}
+                  className="studio-slider studio-slider-teal w-full"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-medium ${
+                      pianoVolume > 0.02 ? 'text-[#f4c975]' : 'text-[#9a9084]'
+                    }`}
+                  >
+                    <Piano className="h-3.5 w-3.5 text-[#E5A93C]" /> Piano Guide
+                  </span>
+                  <span className="font-mono text-[11px] text-[#8d8478]">
+                    {pianoVolume < 0.02 ? 'OFF (Stripped)' : `${Math.round(pianoVolume * 100)}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={pianoVolume}
+                  onChange={(e) => setPianoVolume(parseFloat(e.target.value))}
+                  className="studio-slider studio-slider-amber w-full"
+                />
+              </div>
+            </div>
+
+            {/* Speed + Count-In + Metronome */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex items-center justify-between rounded-lg border border-[#282420] bg-[#131110] px-2.5 py-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#9e9589]">
+                  <Gauge className="h-3.5 w-3.5" /> Speed
+                </span>
+                <div className="flex items-center gap-1">
+                  {SPEEDS.map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => setPlaybackRate(spd)}
+                      className={`cursor-pointer rounded-md px-2 py-1 font-mono text-[11px] font-medium ${
+                        playbackRate === spd
+                          ? 'bg-[#2e2821] text-[#f5ca77]'
+                          : 'text-[#847b70]'
+                      }`}
+                    >
+                      {spd === 1 ? '1×' : `${spd}×`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-1.5 rounded-lg border border-[#282420] bg-[#131110] px-2.5 py-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCountInEnabled((v) => !v)}
+                  className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border py-1 text-[11px] font-medium ${
+                    countInEnabled
+                      ? 'border-[#E5A93C]/45 bg-[#E5A93C]/15 text-[#f4c975]'
+                      : 'border-[#2a2622] text-[#8d8478]'
+                  }`}
+                >
+                  <Timer className="h-3 w-3" /> 1-2-3 Count-In
+                </button>
+                <button
+                  type="button"
+                  onClick={cycleMetronome}
+                  className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border py-1 text-[11px] font-medium ${
+                    metronomeMode !== 'off'
+                      ? 'border-[#4AA3A2]/50 bg-[#4AA3A2]/15 text-[#7fd5d4]'
+                      : 'border-[#2a2622] text-[#8d8478]'
+                  }`}
+                >
+                  {metronomeMode === 'off'
+                    ? 'Click: Off'
+                    : metronomeMode === 'until-strings'
+                      ? 'Click: m.1–24'
+                      : 'Click: All'}
+                </button>
+              </div>
+            </div>
+
+            {/* Practice Loops + Touch Bar-Picker */}
+            <div className="rounded-lg border border-[#282420] bg-[#131110] p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#b5aca0]">
+                  <Repeat className="h-3.5 w-3.5 text-[#5cc0bf]" />
+                  A–B Practice Loop
+                  {loopEnabled && (
+                    <span className="rounded bg-[#4AA3A2]/20 px-1.5 py-0.5 font-mono text-[10px] text-[#82dad9]">
+                      m.{loopRange.startBar}–{loopRange.endBar}
+                    </span>
+                  )}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectingLoop(true);
+                      setShowMobileControls(false);
+                    }}
+                    className="cursor-pointer rounded-md border border-[#4AA3A2]/40 bg-[#4AA3A2]/12 px-2 py-1 text-[11px] font-medium text-[#82dad9]"
+                  >
+                    Tap 2 Bars
+                  </button>
+                  {loopEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setLoopEnabled(false)}
+                      className="cursor-pointer rounded-md border border-[#322d28] px-2 py-1 text-[11px] text-[#a9a094]"
+                    >
+                      Off
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {LOOP_PRESETS.map((p) => {
+                  const active =
+                    loopEnabled &&
+                    loopRange.startBar === p.startBar &&
+                    loopRange.endBar === p.endBar;
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => {
+                        handleSetLoopRange({ startBar: p.startBar, endBar: p.endBar });
+                        setShowMobileControls(false);
+                      }}
+                      className={`cursor-pointer truncate rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'border-[#4AA3A2]/50 bg-[#4AA3A2]/18 text-[#85dad9]'
+                          : 'border-[#262320] bg-[#1a1715] text-[#cfc7bc]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Sticky Bottom Studio Transport & Stem Mixer Dock */}
-      <footer className="z-30 shrink-0 border-t border-[#262320] bg-[#171513]/96 px-3 py-2.5 backdrop-blur-md sm:px-5">
-        <div className="mx-auto flex max-w-[1260px] flex-col gap-2.5">
+      <footer className="safe-pb z-30 shrink-0 border-t border-[#262320] bg-[#171513]/96 px-3 pt-2 backdrop-blur-md sm:px-5 sm:pt-2.5 [@media(max-height:520px)]:pt-1.5">
+        <div className="mx-auto flex max-w-[1260px] flex-col gap-2 sm:gap-2.5 [@media(max-height:520px)]:gap-1.5">
           {/* Row 1: Interactive Dual-Layer Waveform + Timecode */}
-          <div className="flex items-end gap-3">
-            <span className="mb-2.5 shrink-0 font-mono text-[11px] text-[#a9a094]">
+          <div className="flex items-end gap-2 sm:gap-3">
+            <span className="mb-1.5 shrink-0 font-mono text-[10px] text-[#a9a094] sm:mb-2.5 sm:text-[11px]">
               {formatTime(currentTime)}
             </span>
             <WaveformScrubber
@@ -378,13 +650,120 @@ export default function App() {
               loopRange={loopRange}
               onSeek={handleSeek}
             />
-            <span className="mb-2.5 shrink-0 font-mono text-[11px] text-[#756d63]">
+            <span className="mb-1.5 shrink-0 font-mono text-[10px] text-[#756d63] sm:mb-2.5 sm:text-[11px]">
               {formatTime(scoreData.duration)}
             </span>
           </div>
 
-          {/* Row 2: Transport + Practice Tools + Dual-Stem Mixer */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          {/* Row 2A: Mobile / Tablet Clean Single-Row Transport Bar (< lg) */}
+          <div className="flex items-center justify-between gap-2 lg:hidden">
+            {/* Transport Cluster */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleRestart}
+                title="Restart"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#2c2824] bg-[#1e1b18] text-[#b5aca0] active:bg-[#2a2520]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSeekToBar(activeBar - 1)}
+                title="Previous bar"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#2c2824] bg-[#1e1b18] text-[#b5aca0] active:bg-[#2a2520]"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                disabled={!audioReady && false}
+                title="Play / Pause"
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-gradient-to-b from-[#ebb449] to-[#d49123] text-[#14110c] shadow-[0_4px_16px_rgba(229,169,60,0.42)] active:scale-95"
+              >
+                {isPlaying || countInBeat !== null ? (
+                  <Pause className="h-4 w-4 fill-current" />
+                ) : (
+                  <Play className="ml-0.5 h-4 w-4 fill-current" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSeekToBar(activeBar + 1)}
+                title="Next bar"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#2c2824] bg-[#1e1b18] text-[#b5aca0] active:bg-[#2a2520]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Quick Mobile Right Controls: Piano Guide + Click + Mixer Drawer */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={togglePianoGuide}
+                title="Toggle Piano Guide"
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                  pianoVolume > 0.02
+                    ? 'border-[#E5A93C]/50 bg-[#E5A93C]/16 text-[#f5ca77]'
+                    : 'border-[#2c2824] bg-[#1e1b18] text-[#8f867a]'
+                }`}
+              >
+                <Piano className="h-3.5 w-3.5" />
+                <span className="hidden xs:inline sm:inline">
+                  {pianoVolume > 0.02 ? `${Math.round(pianoVolume * 100)}%` : 'Guide'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={cycleMetronome}
+                title="Cycle 3/4 Click"
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                  metronomeMode !== 'off'
+                    ? 'border-[#4AA3A2]/50 bg-[#4AA3A2]/16 text-[#7fd5d4]'
+                    : 'border-[#2c2824] bg-[#1e1b18] text-[#8f867a]'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    metronomeMode === 'off' ? 'bg-[#5a534b]' : 'bg-[#5cc0bf]'
+                  }`}
+                />
+                <span>
+                  {metronomeMode === 'off'
+                    ? 'Click'
+                    : metronomeMode === 'until-strings'
+                      ? 'm.1–24'
+                      : 'All'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowMobileControls((v) => !v)}
+                title="Mixer, Speed & Loop Controls"
+                className={`relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                  showMobileControls || hasActiveDrawerSetting
+                    ? 'border-[#4AA3A2]/50 bg-[#4AA3A2]/16 text-[#85dad9]'
+                    : 'border-[#2c2824] bg-[#1e1b18] text-[#cfc7bc]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Controls</span>
+                {hasActiveDrawerSetting && !showMobileControls && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#E5A93C]" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2B: Full Desktop Studio Transport + Practice Tools + Dual-Stem Mixer (lg+) */}
+          <div className="hidden flex-wrap items-center justify-between gap-x-4 gap-y-2.5 lg:flex">
             {/* Transport Cluster */}
             <div className="flex items-center gap-1.5">
               <button
@@ -442,7 +821,7 @@ export default function App() {
                 }`}
               >
                 <Timer className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">1-2-3</span>
+                <span>1-2-3</span>
               </button>
 
               {/* Smart Metronome Toggle */}
@@ -557,8 +936,7 @@ export default function App() {
             </div>
 
             {/* Dual-Stem Studio Mixer: Stripped Backing + Optional Piano Guide */}
-            <div className="flex flex-wrap items-center gap-4">
-              {/* Backing (Bells + Strings) */}
+            <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -586,12 +964,11 @@ export default function App() {
                     step={0.01}
                     value={backingVolume}
                     onChange={(e) => setBackingVolume(parseFloat(e.target.value))}
-                    className="studio-slider studio-slider-teal mt-1.5 w-24 sm:w-28"
+                    className="studio-slider studio-slider-teal mt-1.5 w-28"
                   />
                 </div>
               </div>
 
-              {/* Optional Piano Guide (0% default = completely stripped!) */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -623,7 +1000,7 @@ export default function App() {
                     step={0.01}
                     value={pianoVolume}
                     onChange={(e) => setPianoVolume(parseFloat(e.target.value))}
-                    className="studio-slider studio-slider-amber mt-1.5 w-24 sm:w-28"
+                    className="studio-slider studio-slider-amber mt-1.5 w-28"
                   />
                 </div>
               </div>

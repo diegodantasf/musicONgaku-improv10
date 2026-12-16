@@ -28,6 +28,7 @@ export class PlayAlongEngine {
 
   private isPlaying = false;
   private isCountingIn = false;
+  private mediaUnlocked = false;
   private lastClickKey = '';
   private readyCount = 0;
 
@@ -194,6 +195,28 @@ export class PlayAlongEngine {
     }
   }
 
+  private async unlockMobileMedia() {
+    if (this.mediaUnlocked) return;
+    // Synchronously bless both HTMLAudioElements inside the user's tap gesture
+    // so delayed playback after a 1-2-3 count-in is never blocked on Mobile Chrome / iOS Safari.
+    const savedTime = this.backingEl.currentTime;
+    this.backingEl.muted = true;
+    this.pianoEl.muted = true;
+    try {
+      await Promise.all([this.backingEl.play(), this.pianoEl.play()]);
+      this.backingEl.pause();
+      this.pianoEl.pause();
+      this.backingEl.currentTime = savedTime;
+      this.pianoEl.currentTime = savedTime;
+      this.mediaUnlocked = true;
+    } catch {
+      // Ignore if already allowed or interrupted
+    } finally {
+      this.backingEl.muted = false;
+      this.pianoEl.muted = false;
+    }
+  }
+
   public async play(withCountIn = false) {
     this.ensureAudioGraph();
     this.cancelCountIn();
@@ -215,6 +238,8 @@ export class PlayAlongEngine {
     }
 
     if (withCountIn) {
+      // Unlock mobile audio elements immediately during user gesture before setTimeout count-in!
+      await this.unlockMobileMedia();
       this.isCountingIn = true;
       const beatMs = ((scoreData.barPeriod / 3) / this.playbackRate) * 1000;
 

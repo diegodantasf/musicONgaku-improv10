@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { getBarAndBeatAtTime, getPlayheadX, scoreData } from '../data/noteEvents';
 import type { BarInfo, LoopRange } from '../data/types';
 
@@ -6,8 +7,11 @@ interface SheetMusicViewProps {
   currentTime: number;
   countInBeat: number | null;
   autoScroll: boolean;
+  sheetZoom: number;
   loopEnabled: boolean;
   loopRange: LoopRange;
+  selectingLoop: boolean;
+  onCancelSelectLoop: () => void;
   onSeekToBar: (bar: number) => void;
   onSetLoopRange: (range: LoopRange) => void;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
@@ -17,16 +21,31 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
   currentTime,
   countInBeat,
   autoScroll,
+  sheetZoom,
   loopEnabled,
   loopRange,
+  selectingLoop,
+  onCancelSelectLoop,
   onSeekToBar,
   onSetLoopRange,
   scrollContainerRef,
 }) => {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const lastSystemRef = useRef<number>(0);
+  const lastBarRef = useRef<number>(1);
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
   const [loopAnchor, setLoopAnchor] = useState<number | null>(null);
+  const [resizeTick, setResizeTick] = useState(0);
+
+  // Re-center active measure smoothly if user rotates phone between portrait & landscape
+  useEffect(() => {
+    const onResize = () => {
+      lastSystemRef.current = -1;
+      setResizeTick((t) => t + 1);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const { barIndex, bar: activeBar, beatFloat } = getBarAndBeatAtTime(currentTime);
   const activeBarInfo = scoreData.bars[barIndex];
@@ -34,28 +53,52 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
   const playheadX = getPlayheadX(barIndex, beatFloat);
   const { width: vbW, height: vbH } = scoreData.svgViewBox;
 
-  // Smooth auto-scroll whenever active system changes (playback, section jump, or loop preset)
+  // Clear pending anchor if selectingLoop is toggled off externally
+  useEffect(() => {
+    if (!selectingLoop) setLoopAnchor(null);
+  }, [selectingLoop]);
+
+  // Smooth auto-scroll vertically on system change, and horizontally when zoomed in on mobile
   useEffect(() => {
     if (!autoScroll) return;
-    if (lastSystemRef.current === activeSystem) return;
-    lastSystemRef.current = activeSystem;
-
     const container = scrollContainerRef.current;
     const sheetEl = sheetRef.current;
     if (!container || !sheetEl) return;
 
+    const systemChanged = lastSystemRef.current !== activeSystem;
+    const barChanged = lastBarRef.current !== activeBar;
+    if (!systemChanged && !(sheetZoom > 1 && barChanged)) return;
+
+    lastSystemRef.current = activeSystem;
+    lastBarRef.current = activeBar;
+
     const sheetRect = sheetEl.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
     const scaleY = sheetEl.offsetHeight / vbH;
-    const sysCenterY = ((activeBarInfo.box.yTop + activeBarInfo.box.yBot) / 2) * scaleY;
-    const sheetOffsetInContainer = sheetRect.top - containerRect.top + container.scrollTop;
-    const targetTop = Math.max(0, sheetOffsetInContainer + sysCenterY - container.clientHeight * 0.36);
+    const scaleX = sheetEl.offsetWidth / vbW;
 
-    container.scrollTo({ top: targetTop, behavior: 'smooth' });
-  }, [activeSystem, autoScroll, activeBarInfo, vbH, scrollContainerRef]);
+    const sysCenterY = ((activeBarInfo.box.yTop + activeBarInfo.box.yBot) / 2) * scaleY;
+    const sheetTopOffset = sheetRect.top - containerRect.top + container.scrollTop;
+    const targetTop = Math.max(0, sheetTopOffset + sysCenterY - container.clientHeight * 0.36);
+
+    let targetLeft = container.scrollLeft;
+    if (sheetZoom > 1) {
+      const barCenterX = ((activeBarInfo.box.x0 + activeBarInfo.box.x1) / 2) * scaleX;
+      const sheetLeftOffset = sheetRect.left - containerRect.left + container.scrollLeft;
+      targetLeft = Math.max(0, sheetLeftOffset + barCenterX - container.clientWidth * 0.5);
+    } else {
+      targetLeft = 0;
+    }
+
+    container.scrollTo({
+      top: systemChanged ? targetTop : container.scrollTop,
+      left: targetLeft,
+      behavior: 'smooth',
+    });
+  }, [activeSystem, activeBar, autoScroll, sheetZoom, activeBarInfo, vbW, vbH, scrollContainerRef, resizeTick]);
 
   const handleBarClick = (b: BarInfo, e: React.MouseEvent) => {
-    if (e.shiftKey) {
+    if (e.shiftKey || selectingLoop) {
       if (loopAnchor === null) {
         setLoopAnchor(b.bar);
         onSetLoopRange({ startBar: b.bar, endBar: b.bar });
@@ -64,6 +107,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
         const endBar = Math.max(loopAnchor, b.bar);
         onSetLoopRange({ startBar, endBar });
         setLoopAnchor(null);
+        if (selectingLoop) onCancelSelectLoop();
       }
       return;
     }
@@ -74,29 +118,57 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
   const hoveredInfo = hoveredBar !== null ? scoreData.bars[hoveredBar - 1] : null;
 
   return (
-    <div className="mx-auto w-full max-w-[940px] px-3 py-5 sm:px-6 sm:py-7">
-      {/* Archival Warm-Ivory Concert Paper Sheet */}
-      <div className="relative overflow-hidden rounded-xl border border-[#2d2925] bg-[#FCFBF7] shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
-        {/* Subtle Paper Header matching the engraved PDF */}
-        <div className="flex flex-col items-center border-b border-[#ece7dc] px-6 pb-3 pt-6 text-[#1a1816] sm:pt-7">
+    <div
+      className={`mx-auto w-full ${
+        sheetZoom > 1 ? 'max-w-none px-0 py-0' : 'max-w-[940px] px-0 py-0 sm:px-5 sm:py-6'
+      }`}
+    >
+      {/* Touch Loop-Selection Prompt Banner */}
+      {selectingLoop && (
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[#4AA3A2]/40 bg-[#152424]/95 px-3 py-2 text-xs text-[#9de3e2] backdrop-blur-md sm:mb-3 sm:rounded-lg sm:border">
+          <span>
+            {loopAnchor === null
+              ? 'Tap the first measure of your practice loop'
+              : `Loop starts at m.${loopAnchor} — now tap the end measure`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoopAnchor(null);
+              onCancelSelectLoop();
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded bg-[#233b3b] px-2 py-0.5 text-[11px] font-medium text-[#d4f4f3]"
+          >
+            <X className="h-3 w-3" /> Done
+          </button>
+        </div>
+      )}
+
+      {/* Archival Warm-Ivory Concert Paper Sheet (edge-to-edge on mobile phones!) */}
+      <div
+        style={{ width: sheetZoom > 1 ? `${Math.round(sheetZoom * 100)}%` : '100%' }}
+        className="relative overflow-hidden border-y border-[#2d2925] bg-[#FCFBF7] shadow-[0_24px_70px_rgba(0,0,0,0.65)] sm:rounded-xl sm:border"
+      >
+        {/* Subtle Paper Header (compact on mobile, hidden in short phone landscape) */}
+        <div className="flex flex-col items-center border-b border-[#ece7dc] px-4 pb-2.5 pt-3.5 text-[#1a1816] sm:px-6 sm:pb-3 sm:pt-6 [@media(max-height:520px)]:hidden">
           <h2
-            className="text-center text-2xl font-bold tracking-tight sm:text-3xl"
+            className="text-center text-xl font-bold tracking-tight sm:text-3xl"
             style={{ fontFamily: 'var(--font-serif)', fontVariantNumeric: 'lining-nums' }}
           >
             musicONgaku_improv10
           </h2>
           <p
-            className="mt-0.5 text-sm italic text-[#5c554c]"
+            className="mt-0.5 text-xs italic text-[#5c554c] sm:text-sm"
             style={{ fontFamily: 'var(--font-serif)' }}
           >
             for Piano Solo &amp; Orchestral Backing
           </p>
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#7c7468]">
-            <span>Click any bar to jump</span>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10px] text-[#7c7468] sm:gap-x-4 sm:text-[11px]">
+            <span>Tap any bar to jump</span>
+            <span className="hidden text-[#c5bdb0] sm:inline">•</span>
+            <span className="hidden sm:inline">Shift + click two bars to loop</span>
             <span className="text-[#c5bdb0]">•</span>
-            <span>Shift + click two bars to loop</span>
-            <span className="text-[#c5bdb0]">•</span>
-            <span className="inline-flex items-center gap-1.5 text-[#2d7a79] font-medium">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#2d7a79]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#389594]" />
               Bells m.1 · Strings enter m.25
             </span>
@@ -108,7 +180,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
           <img
             src="./score/score.svg"
             alt="musicONgaku_improv10 piano sheet music"
-            className="block h-auto w-full select-none pointer-events-none"
+            className="pointer-events-none block h-auto w-full select-none"
             draggable={false}
           />
 
@@ -125,7 +197,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
               </linearGradient>
             </defs>
 
-            {/* Section Subtle Left Badges (m.1, m.9, m.17, m.25) */}
+            {/* Section Subtle Right-Aligned Badges */}
             {[
               { bar: 1, text: 'INTRO · BELLS', color: '#2E7D7B' },
               { bar: 9, text: 'THEME I', color: '#9E6E1E' },
@@ -136,7 +208,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
               return (
                 <g key={sec.bar} className="pointer-events-none">
                   <text
-                    x={box.x1 > 0 ? 566.5 : 566.5}
+                    x={566.5}
                     y={box.yTop - 5.5}
                     textAnchor="end"
                     fontSize="6.6"
@@ -152,7 +224,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
               );
             })}
 
-            {/* Interactive Measure Click Targets & Highlights */}
+            {/* Interactive Measure Hit Targets & Highlights */}
             {scoreData.bars.map((b) => {
               const isActive = b.bar === activeBar;
               const isHovered = b.bar === hoveredBar;
@@ -169,7 +241,6 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
 
               return (
                 <g key={b.bar}>
-                  {/* Loop highlight fill */}
                   {inLoop && (
                     <rect
                       x={rectX}
@@ -182,7 +253,6 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
                     />
                   )}
 
-                  {/* Active bar golden wash */}
                   {isActive && (
                     <>
                       <rect
@@ -207,7 +277,6 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
                     </>
                   )}
 
-                  {/* Subtle Teal Marker on m.25 Strings Entrance */}
                   {isStringsEntry && (
                     <line
                       x1={rectX}
@@ -222,7 +291,6 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
                     />
                   )}
 
-                  {/* Loop Start / End crisp vertical brackets */}
                   {isLoopStart && (
                     <path
                       d={`M ${rectX + 7} ${rectY - 2} L ${rectX} ${rectY - 2} L ${rectX} ${rectY + rectH + 2} L ${rectX + 7} ${rectY + rectH + 2}`}
@@ -242,7 +310,6 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
                     />
                   )}
 
-                  {/* Hover highlight */}
                   {isHovered && !isActive && (
                     <rect
                       x={rectX}
@@ -256,7 +323,6 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
                     />
                   )}
 
-                  {/* Clickable Hit Area */}
                   <rect
                     x={rectX}
                     y={rectY}
@@ -272,7 +338,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
               );
             })}
 
-            {/* Hover Bar Micro-Tooltip */}
+            {/* Hover Bar Micro-Tooltip (desktop mouse) */}
             {hoveredInfo && (
               <g className="pointer-events-none">
                 <rect
@@ -350,8 +416,8 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
         </div>
       </div>
 
-      {/* Subtle Footer Attribution */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#6d655b]">
+      {/* Subtle Desktop Footer Attribution */}
+      <div className="mt-4 hidden flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#6d655b] sm:flex">
         <span>Engraved in LilyPond · Separated with BS-RoFormer-SW</span>
         <span>
           Shortcuts: <kbd className="rounded bg-[#221f1c] px-1.5 py-0.5 text-[#bdb4a7]">Space</kbd> Play ·{' '}
