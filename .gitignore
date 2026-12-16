@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+*.log
+*.tsbuildinfo
+# Root duplicate copies (canonical assets live in public/)
+/musicONgaku_improv10_no_piano.mp3
+/musicONgaku_improv10.pdf
