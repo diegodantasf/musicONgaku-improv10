@@ -418,7 +418,7 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
 
       {/* Subtle Desktop Footer Attribution */}
       <div className="mt-4 hidden flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#6d655b] sm:flex">
-        <span>Engraved in LilyPond · Separated with BS-RoFormer-SW</span>
+        <span>Engraved in LilyPond · BS-RoFormer-SW · Rubber Band R3</span>
         <span>
           Shortcuts: <kbd className="rounded bg-[#221f1c] px-1.5 py-0.5 text-[#bdb4a7]">Space</kbd> Play ·{' '}
           <kbd className="rounded bg-[#221f1c] px-1.5 py-0.5 text-[#bdb4a7]">←/→</kbd> Bar ·{' '}

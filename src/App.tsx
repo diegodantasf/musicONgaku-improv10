@@ -5,6 +5,7 @@ import {
   Download,
   Gauge,
   Keyboard,
+  Loader2,
   LocateFixed,
   Pause,
   Piano,
@@ -41,6 +42,7 @@ export default function App() {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [audioReady, setAudioReady] = useState(false);
+  const [loadingSpeed, setLoadingSpeed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [countInBeat, setCountInBeat] = useState<number | null>(null);
@@ -71,6 +73,7 @@ export default function App() {
       },
       onCountIn: (beat) => setCountInBeat(beat),
       onReady: (ready) => setAudioReady(ready),
+      onLoadingSpeed: (loading) => setLoadingSpeed(loading),
       onEnded: () => setIsPlaying(false),
     });
     engineRef.current = engine;
@@ -90,7 +93,7 @@ export default function App() {
   }, [pianoVolume]);
 
   useEffect(() => {
-    engineRef.current?.setPlaybackRate(playbackRate);
+    void engineRef.current?.setPlaybackRate(playbackRate);
   }, [playbackRate]);
 
   useEffect(() => {
@@ -521,7 +524,12 @@ export default function App() {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="flex items-center justify-between rounded-lg border border-[#282420] bg-[#131110] px-2.5 py-1.5">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#9e9589]">
-                  <Gauge className="h-3.5 w-3.5" /> Speed
+                  {loadingSpeed ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E5A93C]" />
+                  ) : (
+                    <Gauge className="h-3.5 w-3.5" />
+                  )}{' '}
+                  Speed
                 </span>
                 <div className="flex items-center gap-1">
                   {SPEEDS.map((spd) => (
@@ -916,9 +924,13 @@ export default function App() {
               </div>
             </div>
 
-            {/* Pitch-Preserving Speed Selector */}
+            {/* Pitch-Preserving Speed Selector (Offline Rubber Band R3 stems) */}
             <div className="flex items-center gap-1 rounded-lg border border-[#282420] bg-[#12100f] p-0.5">
-              <Gauge className="mx-1.5 h-3.5 w-3.5 text-[#7c7368]" />
+              {loadingSpeed ? (
+                <Loader2 className="mx-1.5 h-3.5 w-3.5 animate-spin text-[#E5A93C]" />
+              ) : (
+                <Gauge className="mx-1.5 h-3.5 w-3.5 text-[#7c7368]" />
+              )}
               {SPEEDS.map((spd) => (
                 <button
                   key={spd}
